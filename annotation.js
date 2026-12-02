@@ -912,6 +912,7 @@
     });
 
     sidebar.classList.toggle("annotation-has-unread-replies", unreadCount > 0);
+    document.body.classList.toggle("annotation-has-unread-replies", unreadCount > 0);
 
   }
 

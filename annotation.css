@@ -1718,3 +1718,30 @@
   cursor: wait;
   opacity: 0.6;
 }
+
+/* Mobile unread notice: keep the single notice reachable from anywhere on the page. */
+@media screen and (max-width: 900px) {
+  #annotation-sidebar .annotation-reply-notice-top {
+    display: none !important;
+  }
+
+  #annotation-sidebar .annotation-reply-notice-bottom {
+    display: block !important;
+    position: fixed !important;
+    right: 12px !important;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 12px !important;
+    z-index: 1200 !important;
+    box-sizing: border-box !important;
+    width: auto !important;
+    min-height: 48px;
+    margin: 0 !important;
+    padding: 12px 14px;
+    border-radius: 10px !important;
+    box-shadow: 0 -2px 14px rgba(30, 50, 60, .18);
+  }
+
+  body.annotation-has-unread-replies {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
