@@ -680,7 +680,31 @@
 
 
 
-  async function loadAnnotations(pagePath) {
+  function setupHighlightCommentNavigation() {
+    const root = getArticleRoot();
+    if (!root || root.dataset.annotationCommentNavigationBound === "true") return;
+    root.dataset.annotationCommentNavigationBound = "true";
+
+    root.addEventListener("click", (event) => {
+      if (!isMobile()) return;
+      const mark = event.target.closest?.("mark.annotation-highlight[data-annotation-id]");
+      if (!mark || !root.contains(mark)) return;
+      const annotation = currentAnnotations.find((item) => item.id === mark.dataset.annotationId);
+      if (!annotation) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+      const unreadReplies = currentReplies
+        .filter((reply) => reply.parent_id === annotation.id && reply.user_id !== currentUserId && !readReplyIds.has(reply.id))
+        .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      const unreadComment = annotation.user_id !== currentUserId && !readReplyIds.has(annotation.id);
+      scrollToCommentCard(annotation, unreadReplies[0]?.id || null);
+      const toMarkRead = [...(unreadComment ? [annotation] : []), ...unreadReplies];
+      if (toMarkRead.length) markRepliesRead(toMarkRead);
+    });
+  }
+
+  async function loadAnnotations(pagePath) {
 
     const {
 
@@ -789,7 +813,35 @@
 
 
 
-  function setupReplyNotices() {
+  function scrollToCommentCard(annotation, replyId = null) {
+    if (!annotation) return false;
+    const card = list.querySelector(`.annotation-card[data-annotation-id="${CSS.escape(annotation.id)}"]`);
+    if (!card) return false;
+
+    if (sidebar.classList.contains("annotations-collapsed")) {
+      sidebar.classList.remove("annotations-collapsed");
+      const commentsToggle = sidebar.querySelector(".annotation-mobile-toggle");
+      commentsToggle?.setAttribute("aria-expanded", "true");
+      if (commentsToggle) commentsToggle.textContent = "Hide Comments";
+    }
+
+    let target = card;
+    if (replyId) {
+      const replyList = card.querySelector(".annotation-reply-list");
+      const toggle = card.querySelector(".annotation-replies-toggle");
+      if (replyList?.hidden) {
+        replyList.hidden = false;
+        toggle?.setAttribute("aria-expanded", "true");
+        scheduleReposition();
+      }
+      target = card.querySelector(`.annotation-reply[data-reply-id="${CSS.escape(replyId)}"]`) || card;
+    }
+
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    return true;
+  }
+
+  function setupReplyNotices() {
 
     if (topReplyNotice && bottomReplyNotice) return;
 
@@ -804,66 +856,46 @@
       notice.hidden = true;
 
       notice.addEventListener("click", () => {
+        const unreadComments = currentAnnotations.filter((comment) =>
+          comment.user_id !== currentUserId && !readReplyIds.has(comment.id)
+        );
+        const unreadReplies = currentReplies.filter((reply) => {
+          const parent = currentAnnotations.find((item) => item.id === reply.parent_id);
+          return parent?.user_id === currentUserId && reply.user_id !== currentUserId && !readReplyIds.has(reply.id);
+        });
+        const firstUnread = [...unreadComments, ...unreadReplies]
+          .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))[0];
+        if (!firstUnread) return;
 
-        const unreadComments = currentAnnotations.filter((comment) =>
+        const isReply = Boolean(firstUnread.parent_id);
+        const parent = isReply
+          ? currentAnnotations.find((item) => item.id === firstUnread.parent_id)
+          : firstUnread;
+        const card = parent && list.querySelector(`.annotation-card[data-annotation-id="${CSS.escape(parent.id)}"]`);
+        if (!card) return;
 
-          comment.user_id !== currentUserId && !readReplyIds.has(comment.id)
+        if (isReply) {
+          const toggle = card.querySelector(".annotation-replies-toggle");
+          const replyList = card.querySelector(".annotation-reply-list");
+          if (replyList?.hidden) {
+            replyList.hidden = false;
+            toggle?.setAttribute("aria-expanded", "true");
+            scheduleReposition();
+          }
+        }
 
-        );
+        if (isMobile()) {
+          scrollToCommentCard(parent, isReply ? firstUnread.id : null);
+        } else {
+          scrollToAnnotation(parent);
+        }
 
-        const unreadReplies = currentReplies.filter((reply) => {
-
-          const parent = currentAnnotations.find((item) => item.id === reply.parent_id);
-
-          return parent?.user_id === currentUserId && reply.user_id !== currentUserId && !readReplyIds.has(reply.id);
-
-        });
-
-        const firstUnread = [...unreadComments, ...unreadReplies]
-
-          .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))[0];
-
-        if (!firstUnread) return;
-
-        const isReply = Boolean(firstUnread.parent_id);
-
-        const parent = isReply
-
-          ? currentAnnotations.find((item) => item.id === firstUnread.parent_id)
-
-          : firstUnread;
-
-        const card = list.querySelector(`.annotation-card[data-annotation-id="${CSS.escape(parent.id)}"]`);
-
-        if (!card) return;
-
-        scrollToAnnotation(parent);
-
-        if (isReply) {
-
-          const toggle = card.querySelector(".annotation-replies-toggle");
-
-          const replyList = card.querySelector(".annotation-reply-list");
-
-          if (replyList?.hidden) {
-
-            replyList.hidden = false;
-
-            toggle?.setAttribute("aria-expanded", "true");
-
-            scheduleReposition();
-
-          }
-
-          markRepliesRead(unreadReplies.filter((reply) => reply.parent_id === parent.id));
-
-        } else {
-
-          markRepliesRead([firstUnread]);
-
-        }
-
-      });
+        if (isReply) {
+          markRepliesRead(unreadReplies.filter((reply) => reply.parent_id === parent.id));
+        } else {
+          markRepliesRead([firstUnread]);
+        }
+      });
 
       return notice;
 
@@ -1131,6 +1163,7 @@
     const item = document.createElement("article");
 
     item.className = "annotation-reply";
+    item.dataset.replyId = reply.id;
 
     const author = document.createElement("strong");
 
@@ -2495,6 +2528,7 @@
           setAnnotationLoadStatus("");
           renderAnnotations();
           applyHighlights();
+          setupHighlightCommentNavigation();
           updateReplyNotices();
           await new Promise(resolve => requestAnimationFrame(resolve));
           const currentRoot = getArticleRoot();

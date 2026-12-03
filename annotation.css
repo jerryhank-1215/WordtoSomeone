@@ -1745,3 +1745,11 @@
     padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
+
+/* On mobile, highlighted quote text is a direct link to its comment card. */
+@media screen and (max-width: 900px) {
+  .markdown-section mark.annotation-highlight {
+    cursor: pointer;
+    -webkit-tap-highlight-color: rgba(66, 185, 131, .22);
+  }
+}
